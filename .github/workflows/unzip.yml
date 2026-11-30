@@ -2,6 +2,9 @@ name: Unzip
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '*.zip'
 
 permissions:
   contents: write
@@ -9,29 +12,48 @@ permissions:
 jobs:
   unzip:
     runs-on: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
       - name: Extract ZIP
         run: |
-          set -e
-          mkdir -p /tmp/project
-          ZIP=$(find . -maxdepth 1 -name '*.zip' | head -n 1)
-          test -n "$ZIP"
-          unzip -q "$ZIP" -d /tmp/project
+          set -euo pipefail
 
-          if [ "$(find /tmp/project -mindepth 1 -maxdepth 1 | wc -l)" -eq 1 ]; then
-            D=$(find /tmp/project -mindepth 1 -maxdepth 1)
-            [ -d "$D" ] && cp -a "$D"/. . || cp -a /tmp/project/. .
-          else
-            cp -a /tmp/project/. .
+          mkdir -p /tmp/project
+
+          ZIP=$(find . -maxdepth 1 -name '*.zip' | head -n 1)
+
+          if [ -z "$ZIP" ]; then
+            echo "No ZIP file found!"
+            exit 1
           fi
 
-          rm -f "$ZIP"
-          rm -rf __MACOSX
+          unzip -q "$ZIP" -d /tmp/project
 
-          git config user.name "github-actions"
-          git config user.email "actions@github.com"
+          mapfile -t ITEMS < <(
+            find /tmp/project -mindepth 1 -maxdepth 1
+          )
+
+          if [ "${#ITEMS[@]}" -eq 1 ] && [ -d "${ITEMS[0]}" ]; then
+            SRC="${ITEMS[0]}"
+          else
+            SRC="/tmp/project"
+          fi
+
+          rsync -a \
+            --exclude='.git/' \
+            --exclude='.github/workflows/' \
+            "$SRC"/ ./
+
+          rm -f "$ZIP"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
           git add -A
+
           git commit -m "Extract SUNGOLD app source" || exit 0
+
           git push
