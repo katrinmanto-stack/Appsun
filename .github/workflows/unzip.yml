@@ -1,0 +1,37 @@
+name: Unzip
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract ZIP
+        run: |
+          set -e
+          mkdir -p /tmp/project
+          ZIP=$(find . -maxdepth 1 -name '*.zip' | head -n 1)
+          test -n "$ZIP"
+          unzip -q "$ZIP" -d /tmp/project
+
+          if [ "$(find /tmp/project -mindepth 1 -maxdepth 1 | wc -l)" -eq 1 ]; then
+            D=$(find /tmp/project -mindepth 1 -maxdepth 1)
+            [ -d "$D" ] && cp -a "$D"/. . || cp -a /tmp/project/. .
+          else
+            cp -a /tmp/project/. .
+          fi
+
+          rm -f "$ZIP"
+          rm -rf __MACOSX
+
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add -A
+          git commit -m "Extract SUNGOLD app source" || exit 0
+          git push
